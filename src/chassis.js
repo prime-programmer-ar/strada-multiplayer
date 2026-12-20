@@ -1,4 +1,5 @@
-import {lineup} from './motor.js'
+import {lineup,baseModel} from './motor.js'
+import {getHandling} from './handling.js'
 import {resetRide,sampleRide} from './ride.js'
 import {stepAero,stepBrakes} from './thermals.js'
 import {bank,clamp,curve,grade,heading,mix,smooth,tunnelShade,LENGTH} from './route.js'
@@ -19,7 +20,35 @@ export const setup=[
     corner:12.4,aero:.000196,delivery:.068,spring:1.115,brakes:.615,lock:.441,boost:.969},
   {wb:2.49,radius:.334,front:.484,height:.528,inertia:1.47,drive:0,
     nose:2.215,tail:2.208,redline:7440,gears:[82,133,191,243,292],
-    corner:10.1,aero:.000089,delivery:.235,spring:.873,brakes:.646,lock:.524,boost:.941}
+    corner:10.1,aero:.000089,delivery:.235,spring:.873,brakes:.646,lock:.524,boost:.941},
+  // 3: BMW M5 Competition (8-speed M Steptronic)
+  {wb:2.98,radius:.352,front:.52,height:.472,inertia:1.62,drive:.35,
+    nose:2.24,tail:2.274,redline:7200,gears:[58,94,136,178,222,266,305,340],
+    corner:12.2,aero:.000165,delivery:.078,spring:1.08,brakes:.62,lock:.51,boost:1.02},
+  // 4: Mercedes-AMG GT R (7-speed AMG SPEEDSHIFT DCT)
+  {wb:2.63,radius:.352,front:.475,height:.448,inertia:1.56,drive:0,
+    nose:2.24,tail:2.274,redline:7000,gears:[68,108,152,198,246,290,326],
+    corner:12.8,aero:.000205,delivery:.074,spring:1.12,brakes:.615,lock:.495,boost:1.04},
+  // 5: Porsche 911 Carrera 4S (8-speed PDK)
+  {wb:2.45,radius:.352,front:.395,height:.445,inertia:1.48,drive:.32,
+    nose:2.24,tail:2.274,redline:7500,gears:[64,104,146,188,232,274,306,336],
+    corner:13.2,aero:.000175,delivery:.072,spring:1.10,brakes:.605,lock:.508,boost:1.04},
+  // 6: Classic Vintage Racer (4-speed classic manual)
+  {wb:2.40,radius:.334,front:.488,height:.515,inertia:1.38,drive:0,
+    nose:2.215,tail:2.208,redline:6500,gears:[78,132,192,262],
+    corner:11.2,aero:.000092,delivery:.145,spring:.94,brakes:.638,lock:.538,boost:.99},
+  // 7: Ferrari LaFerrari (7-speed F1 DCT)
+  {wb:2.65,radius:.364,front:.425,height:.392,inertia:1.58,drive:0,
+    nose:2.305,tail:2.36,redline:9250,gears:[92,142,194,246,294,336,368],
+    corner:14.4,aero:.000295,delivery:.048,spring:1.22,brakes:.618,lock:.465,boost:1.04},
+  // 8: Bugatti Chiron (7-speed Ricardo DSG)
+  {wb:2.71,radius:.364,front:.445,height:.405,inertia:1.68,drive:0,
+    nose:2.305,tail:2.36,redline:6900,gears:[102,162,226,288,346,396,434],
+    corner:14.2,aero:.000325,delivery:.11,spring:1.24,brakes:.624,lock:.455,boost:.88},
+  // 9: Lamborghini Aventador SVJ (7-speed ISR)
+  {wb:2.70,radius:.364,front:.43,height:.388,inertia:1.60,drive:0,
+    nose:2.305,tail:2.36,redline:8500,gears:[88,138,188,238,286,328,362],
+    corner:14.0,aero:.000278,delivery:.085,spring:1.20,brakes:.616,lock:.468,boost:.93},
 ]
 
 export function setRatio(s,snap){
@@ -49,7 +78,7 @@ export function setRatio(s,snap){
   }
   if(next!==s.gear&&(snap||next===-1||s.gear===-1||s.shift<=0)){
     if(!snap&&speed>12&&next>0){
-      const length=next>s.gear?[.151,.092,.243][s.carId]:.126
+      const length=next>s.gear?[.151,.092,.243][baseModel(s.carId)]:.126
       s.shiftFrom=s.gear
       s.shift=s.shiftLength=length
       s.downshift=next<s.gear
@@ -91,12 +120,15 @@ function powertrain(s,cfg,dt){
   s.driveLoad=damp(s.driveLoad,opening,boostLag,dt)
   const shiftCut=s.shift>0?smooth(1,.77,s.shift/s.shiftLength)*smooth(.03,.59,s.shift/s.shiftLength):0
   const torque=(.735+.465*sin(clamp((load+.13)*2.522,0,Math.PI)))*cfg.boost
-  const hp=s.car.power
-  const power=hp*745.7*.893/s.car.weight
+  const h=getHandling(s.carId)
+  const hp=s.car.power*h.acceleration
+  const mass=h.mass||s.car.weight
+  const topSpeed=h.topSpeed||s.car.speed
+  const power=hp*745.7*.893/mass
   const coupledSpeed=cfg.gears[max(0,s.gear-1)]/3.6
   const demand=back?-s.driveLoad*5.31*smooth(11.9,10.43,speed):
-    s.driveLoad*power*torque/coupledSpeed*(1-.83*shiftCut)*smooth(s.car.speed+2,s.car.speed-5,s.kmh)
-  const drag=power/(s.car.speed/3.6)**3*speed*speed*.89+s.ride.wingDragN/s.car.weight
+    s.driveLoad*power*torque/coupledSpeed*(1-.83*shiftCut)*smooth(topSpeed+2,topSpeed-5,s.kmh)
+  const drag=power/(topSpeed/3.6)**3*speed*speed*.89+s.ride.wingDragN/mass
   const rolling=.129+.005*speed+s.ride.drag
   // A loaded steel rail or rubbed sidewall consumes power while contact
   // lasts. Distorted panels continue to add drag until the car is repaired.
@@ -163,17 +195,24 @@ export function resetChassis(s){
 // Relative yaw rotates the body from the centreline tangent. Turning on a
 // banked curve changes this tangent even with both wheels pointed straight.
 export function stepChassis(s,input,dt){
-  const cfg=setup[s.carId],car=lineup[s.carId]
+  const cfg=setup[s.carId],car=lineup[s.carId],h=getHandling(s.carId)
+  const mass=h.mass||car.weight
+  const topSpeed=h.topSpeed||car.speed
   const auto=s.autopilot,tour=s.assist==='tour'
   const pilot=auto||tour
   const hand=s.wrecked?0:clamp(+input.hand||0,0,1)
   const turn=s.wrecked?0:clamp(+input.turn||0,-1,1)
   const gas=s.wrecked?0:clamp(+input.throttle||0,0,1)
   const stop=s.wrecked ? .83:clamp(+input.brake||0,0,1)
-  s.throttle=damp(s.throttle,gas,gas>s.throttle?19:31,dt)
-  s.hand=damp(s.hand,hand,hand>s.hand?13:8,dt)
-  s.brake=damp(s.brake,stop,26,dt)
-  s.angle=damp(s.angle,turn,auto?19:turn===0?13.4:turn*s.angle<0?11.2:7.8,dt)
+  s.throttle=damp(s.throttle,gas,gas>s.throttle?21:31,dt)
+  s.hand=damp(s.hand,hand,hand>s.hand?14:9,dt)
+  s.brake=damp(s.brake,stop,28,dt)
+  const steerSens=h.steeringSensitivity||1
+  // Progressive steering curve: gentle fine control at high speed, full snappy lock at low/medium speed
+  const speedEase=smooth(30,80,abs(s.vel))
+  const shapedTurn=turn===0?0:sign(turn)*Math.pow(abs(turn),1+.28*speedEase)
+  const steerRate=auto?19:turn===0?(14.2*(.9+.1*steerSens)):turn*s.angle<0?(12.8*steerSens):(8.8*steerSens)
+  s.angle=damp(s.angle,auto?turn:shapedTurn,steerRate,dt)
   const u=s.vel,v=s.sideVel,r=s.rot,speed=abs(u)
   const slope=grade(s.d)
   const incline=bank(s.d)-.00234*s.l
@@ -185,14 +224,14 @@ export function stepChassis(s,input,dt){
   s.normalG=damp(s.normalG,vertical,8,dt)
   s.lamps=tunnelShade(s.d)
   const wet=s.wetness*(1-.54*s.lamps)
-  const coefficient=car.grip*(1.274-.221*wet)*(pilot?1.065:1)
+  const coefficient=car.grip*(h.grip||1)*(1.274-.221*wet)*(pilot?1.065:1)
   stepAero(s,dt)
-  const wingDown=s.ride.wingDownN/car.weight
+  const wingDown=s.ride.wingDownN/mass
   const g=GRAVITY*(s.normalG+cfg.aero*speed*speed)+wingDown
   // The moving blade is 0.67 m behind the rear axle, about 1.07 m high.
   // Its additional force changes the balance as well as total tyre load.
   const aft=wingDown*(cfg.front+.67/cfg.wb)
-  const dragMoment=s.ride.wingDragN/car.weight*1.07
+  const dragMoment=s.ride.wingDragN/mass*1.07
   const transfer=clamp((s.ax*cfg.height+dragMoment)/(cfg.wb*g),-.255,.243)
   const weightF=clamp(cfg.front-aft/g-transfer,.241,.782)
   const lateralTransfer=clamp(abs(s.ay)/GRAVITY*.035,0,.063)
@@ -207,19 +246,19 @@ export function stepChassis(s,input,dt){
   const reverse=dir<0
   const inputMax=min(speed*.887*cfg.lock/cfg.wb,grip*(pilot?1.06:1.2)/max(3,speed))
   const preview=curve(s.d+u*(auto ? .138:.103))
-  // Timed sectors deliberately leave most of each turn to the driver.
-  const feed=auto?1:s.racing?(tour ? .281:.143):(tour ? .889:.436)
-  const rFeed=preview*u*feed/max(.82,1-s.l*preview)
-  const straighten=clamp(speed*.53,.06,pilot?3.92:2.89)
+  // Auto-steering only runs when Cruise autopilot is enabled. Manual driving has zero
+  // automatic curve or lane steering so the car never turns on its own.
+  const rFeed=auto?preview*u/max(.82,1-s.l*preview):0
+  const straighten=auto?clamp(speed*.53,.06,3.92):0
   const headingError=clamp(course,-.47,.47)
-  const aimAssist=reverse?0:(rFeed-straighten*headingError)
+  const aimAssist=reverse||!auto?0:(rFeed-straighten*headingError)
   const demand=(s.angle+s.alignment)*inputMax*dir+(1-.727*s.hand)*aimAssist
   const target=clamp(demand,-inputMax*1.215,inputMax*1.215)
   const low=1-smooth(3,10,speed)
   // Geometric lock, slip compensation, then a stabilizing rack correction.
   const kinematic=atan(cfg.wb*target/max(.61,speed))*dir
   const slipComp=target*speed*.00176*dir
-  const rateComp=clamp((target-r)*.098*dir,-.104,.104)
+  const rateComp=auto?clamp((target-r)*.098*dir,-.104,.104):0
   const manual=s.angle*cfg.lock
   const desired=mix(kinematic+slipComp+rateComp,manual,low)
   // The driver can oppose a damaged rack. A fresh tie-rod strike reaches
@@ -235,11 +274,12 @@ export function stepChassis(s,input,dt){
   // A tyre sliding broadside with almost no forward motion uses its
   // friction to arrest lateral slip even with the brakes fully applied.
   const rolling=abs(v)>.31?min(1,speed/(.64*abs(v))):1
-  const brakeDemand=brake*16.42*rolling
+  const brakeDemand=brake*16.42*(h.brakingForce||1)*rolling
   const fBias=mix(cfg.brakes,weightF,.536)
   const stopF=brakeDemand*fBias*(1-ride.frontFade)
   const serviceR=brakeDemand*(1-fBias)*(1-ride.rearFade)
-  const stopR=serviceR+s.hand*11*rolling
+  const driftFactor=clamp(h.driftBehavior??.75,.4,1.2)
+  const stopR=serviceR+s.hand*(9.8+2.6*driftFactor)*rolling
   const driveF=drive*cfg.drive,driveR=drive*(1-cfg.drive)
   const priority=brake>.052 ? .78:pilot ? .93:.79
   const rearPriority=brake>.052 ? .968:priority
@@ -269,7 +309,9 @@ export function stepChassis(s,input,dt){
   const imbalance=clamp(split,-splitLimit,splitLimit)
   const roadMoment=(dir*ride.pull+imbalance*ride.track*.5)*(pilot ? .283:.555)*smooth(2,9,speed)
   const yawMoment=(a*fy-b*fy1+roadMoment)/cfg.inertia
-  const stability=((pilot?3.83:2.47)+4.78*brake)*(1-.878*s.hand)*smooth(3,13,speed)
+  const highSpeedDamp=smooth(32,74,speed)*(h.highSpeedStability||.4)*1.15
+  const driftAssist=(1-(.78+.14*(driftFactor-.75))*s.hand)
+  const stability=((pilot?3.83:2.56)+4.78*brake+highSpeedDamp)*clamp(driftAssist,.08,1)*smooth(3,13,speed)
   const yawSafe=clamp(grip/max(6,speed),.138,2.1)
   const counter=beta*stability*(1.62+smooth(.07,.184,abs(beta))*2.21)
   const corrective=clamp((target-r)*stability+counter,-3.83,3.83)
@@ -306,7 +348,7 @@ export function stepChassis(s,input,dt){
   // wheel. A real lateral impact still moves the body out of this state.
   if(nextU===0&&abs(v)<.07&&abs(r)<.065)nextR=nextV=0
   nextV*=exp(-(arrest*7.3+(s.wrecked ? .14:0))*dt)
-  s.vel=clamp(nextU,min(-12.1,u),max(u,car.speed/3.6))
+  s.vel=clamp(nextU,min(-12.1,u),max(u,topSpeed/3.6))
   s.sideVel=clamp(nextV,-39,39)
   s.rot=nextR
   const forward=s.vel*c-s.sideVel*sn,right=s.vel*sn+s.sideVel*c
@@ -356,20 +398,22 @@ function spring(s,position,velocity,target,stiffness,halfDamping,rate,dt,lo,hi){
 }
 
 export function suspension(s,dt){
-  const cfg=setup[s.carId]
-  const ride=s.ride,rate=cfg.spring
-  const wingG=ride.wingDownN/(s.car.weight*GRAVITY)
+  const cfg=setup[s.carId],h=getHandling(s.carId)
+  const ride=s.ride,rate=cfg.spring*(h.suspensionStiffness||1)
+  const dampScale=h.suspensionDamping||1
+  const wingG=ride.wingDownN/((h.mass||s.car.weight)*GRAVITY)
   const pitch=clamp(s.ax*(cfg.height*.00621)+ride.pitch+.015*wingG,-.048,.033)
   const roll=clamp(s.ay*(cfg.height*.00581)+ride.roll,-.072,.072)
   // The downforce already in the grip model compresses the suspension
   // gradually. The stiffer track car supports more load per mm of travel.
   const sink=min(.014,.013*(cfg.aero*s.vel*s.vel+wingG)/(rate*rate))
   const heave=clamp((1-s.normalG)*.067+ride.heave-sink,-.032,.024)
-  spring(s,'pitch','pitchRate',pitch,338,13,rate,dt,-.075,.075)
-  spring(s,'roll','rollRate',roll,302,12,rate,dt,-.126,.126)
-  spring(s,'heave','heaveRate',heave,248,9.5,rate,dt,-.046,.044)
-  s.camYaw=damp(s.camYaw,clamp(s.yaw-.39*s.slide,-.623,.623),7.52,dt)
-  s.camRoll=damp(s.camRoll,clamp(s.ay*.00107,-.032,.032),5.41,dt)
+  spring(s,'pitch','pitchRate',pitch,338,13*dampScale,rate,dt,-.075,.075)
+  spring(s,'roll','rollRate',roll,302,12*dampScale,rate,dt,-.126,.126)
+  spring(s,'heave','heaveRate',heave,248,9.5*dampScale,rate,dt,-.046,.044)
+  const camSmooth=clamp(h.cameraSmoothness||1,.5,1.5)
+  s.camYaw=damp(s.camYaw,clamp(s.yaw-.39*s.slide,-.623,.623),7.52/camSmooth,dt)
+  s.camRoll=damp(s.camRoll,clamp(s.ay*.00107,-.032,.032),5.41/camSmooth,dt)
   const scrape=s.scrape*.018*sin(s.time*62.9)
   s.shake=s.damage*.064*sin(s.time*82.3)+scrape+ride.vibration
 }

@@ -600,6 +600,28 @@ function plot(c,s,imperial,track,atlas){
     c.fillStyle=side>0?'#ff6342':'#edece8';c.fill()
   }
 }
+const customCockpitBadge={
+  3:['BMW M5','#38a6ff'],
+  4:['AMG GT R','#ff3b30'],
+  5:['PORSCHE 911','#ffcb47'],
+  6:['CLASSIC 65','#ffbe66'],
+  7:['LAFERRARI','#ff2d20'],
+  8:['BUGATTI CHIRON','#2c94ff'],
+  9:['AVENTADOR SVJ','#ffd41f'],
+}
+function stampBrand(c,carId,id){
+  const entry=customCockpitBadge[carId]
+  if(!entry)return
+  const [name,accent]=entry
+  const x=id===1?480:480,y=id===1?54:332
+  c.save()
+  c.fillStyle='rgba(8,12,16,.78)'
+  c.fillRect(x-124,y-15,248,26)
+  c.fillStyle=accent
+  c.fillRect(x-124,y-15,248,3)
+  label(c,name,x,y-1,16,accent,640,'center',id===1?'race':'')
+  c.restore()
+}
 // Backplates and engravings are drawn once. Needles and readouts share a single
 // upload near 30 Hz, plus immediate shifts and beam changes. Navigation is 8 Hz.
 export function makeInstruments(atlas=null){
@@ -609,13 +631,13 @@ export function makeInstruments(atlas=null){
   const stamps=engravings()
   dials.anisotropy=2
   radio.anisotropy=2
-  let previous=-1,units=false,lastTime=-1,lastMap=-1,lastD=-100
+  let previous=-1,units=false,lastTime=-1,lastMap=-1,lastD=-100,lastRedline=0,lastCarId=-1
   let lastGear,lastBeam
   function update(s,id,imperial,headlights=s.lamps){
     const t=s.time??0
-    const reset=previous!==id||units!==imperial||t<lastTime||Math.abs(lastD-s.d)>20
+    const reset=previous!==id||units!==imperial||lastRedline!==s.maxRPM||lastCarId!==s.carId||t<lastTime||Math.abs(lastD-s.d)>20
     if(reset){
-      previous=id;units=imperial
+      previous=id;units=imperial;lastRedline=s.maxRPM;lastCarId=s.carId
       ;[corsaPlate,trackPlate,stralePlate][id](base,imperial,s.maxRPM)
     }
     const beam=headlights>.12
@@ -627,6 +649,7 @@ export function makeInstruments(atlas=null){
       if(id===0)corsa(live,s,v,g,remaining,headlights)
       else if(id===1)falco(live,s,v,g,remaining,imperial,headlights)
       else strale(live,s,v,g,headlights)
+      stampBrand(live,s.carId,id)
       dials.needsUpdate=true
       lastTime=t
       lastD=s.d

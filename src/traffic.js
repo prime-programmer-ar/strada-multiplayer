@@ -40,7 +40,7 @@ function stream(s,start){
 export function resetTraffic(s,start){
   s.race=null
   if(s.competing)resetRace(s)
-  else if(s.pair){s.traffic=[];s.streaming=false}
+  else if(s.pair&&!s.trafficEnabled){s.traffic=[];s.streaming=false}
   else stream(s,start)
   s.nearby=[]
   s.nextPlan=0
@@ -259,12 +259,20 @@ export function updateTraffic(s,dt){
   const near=s.nearby
   near.length=0
   if(s.pair){
-    const t=s.pair.peer
     s.pair.step(s,dt)
-    s.traffic[0]=t
-    s.traffic.length=1
-    if(t.active&&abs(t.d-s.d)<570)near.push(t)
-    return
+    const peers=s.pair.peers||[s.pair.peer]
+    for(const t of peers){
+      if(t&&t.active&&abs(t.d-s.d)<570)near.push(t)
+    }
+    if(!s.trafficEnabled){
+      s.traffic.length=0
+      for(const t of peers)if(t)s.traffic.push(t)
+      s.streaming=false
+      near.sort((a,b)=>abs(a.d-s.d)-abs(b.d-s.d))
+      return
+    }
+    // When traffic is enabled in multiplayer, remove any stale remote refs from s.traffic before stepping AI
+    for(let i=s.traffic.length-1;i>=0;i--)if(s.traffic[i]?.remote)s.traffic.splice(i,1)
   }
   if(!s.trafficEnabled||s.racing){
     if(s.traffic.length){

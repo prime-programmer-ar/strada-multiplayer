@@ -1,4 +1,5 @@
 import {clamp,smooth} from './route.js'
+import {baseModel} from './motor.js'
 
 const {abs,min,max,sin,exp}=Math
 const wheelLabels=['Front left','Front right','Rear left','Rear right']
@@ -79,7 +80,7 @@ export function stepCasing(s,w,i,dt,speed,load,move){
   w.grip*=1-fold*(.318+.242*w.shred+.128*w.hammer)
   w.drag+=move*fold*(.98+speed*.026+.86*w.shred+1.7*w.hammer)
   // Keep the lost rolling radius separate from the height of the road.
-  w.fold=fold*((s.carId===2?.028:.019)+.011*w.shred+.004*w.hammer)
+  w.fold=fold*((baseModel(s.carId)===2?.028:.019)+.011*w.shred+.004*w.hammer)
 }
 export function tyreMessage(s){
   const wheels=s.ride?.wheels

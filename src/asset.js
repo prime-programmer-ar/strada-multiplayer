@@ -43,10 +43,18 @@ export function packedModels(index,request){
 }
 
 let pooled
-export function binary(path){
+export async function binary(path){
   if(pooled===undefined){
     const content=globalThis.document?.getElementById?.('strada-packs')?.textContent
     pooled=content?packedModels(JSON.parse(content),url=>fetch(url)):null
   }
-  return pooled?pooled(path):fetch(asset(path))
+  if(pooled)return pooled(path)
+  const target=asset(path)
+  const res=await fetch(target)
+  // Some Windows download managers (e.g. IDM) hijack .bin URLs with HTTP 204.
+  // Fall back to a non-.bin endpoint on the same origin when that happens.
+  if(res.status===204&&typeof target==='string'&&!target.startsWith('blob:')){
+    return fetch('/api/asset?p='+encodeURIComponent(key(target)))
+  }
+  return res
 }

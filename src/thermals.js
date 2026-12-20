@@ -1,4 +1,5 @@
 import {altitude,clamp,mix,smooth,tunnelShade} from './route.js'
+import {baseModel} from './motor.js'
 
 const {abs,exp,max}=Math
 
@@ -81,7 +82,7 @@ function advanceDisc(w,dt,pack,capacity,watts,air,flow,spray,rain,water,glowRate
 // Prefer the actual torque split from the four contact patches. A brake
 // bench without a tyre solve can supply axle utilisation instead.
 export function stepBrakes(s,dt,front,rear,speedF,speedR,turn,steerCos,useF,useR,frontLeft,rearLeft){
-  const ride=s.ride,pack=brakeSets[s.carId]
+  const ride=s.ride,pack=brakeSets[baseModel(s.carId)]
   const [fl,fr,rl,rr]=ride.wheels
   const shareF=frontLeft??leftShare(fl,fr,useF),shareR=rearLeft??leftShare(rl,rr,useR)
   const forceF=front*s.car.weight*.9*(1-.073*s.abs)
@@ -110,8 +111,8 @@ export function stepBrakes(s,dt,front,rear,speedF,speedR,turn,steerCos,useF,useR
 export function resetWing(s){
   const ride=s.ride
   ride.wingTravel=1
-  ride.wingStroke=s.carId===0?smooth(16,40,s.vel):0
-  ride.wingAttack=s.carId===0?smooth(.55,.95,s.brake)*smooth(19,33,s.vel):0
+  ride.wingStroke=baseModel(s.carId)===0?smooth(16,40,s.vel):0
+  ride.wingAttack=baseModel(s.carId)===0?smooth(.55,.95,s.brake)*smooth(19,33,s.vel):0
   ride.wingBrake=ride.wingStroke*ride.wingAttack
   ride.wingDragN=ride.wingDownN=0
 }
@@ -119,7 +120,7 @@ export function resetWing(s){
 export function stepAero(s,dt){
   const ride=s.ride,height=altitude(s.d)
   ride.ambientC=ambient(s,height,s.lamps)
-  if(s.carId!==0)return
+  if(baseModel(s.carId)!==0)return
   const cruise=smooth(16,40,s.vel)
   const pressure=smooth(.55,.95,s.brake)*smooth(19,33,s.vel)
   const stroke=ride.wingStroke,attack=ride.wingAttack

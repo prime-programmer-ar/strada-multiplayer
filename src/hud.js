@@ -5,6 +5,7 @@ import {Chart} from './chart.js'
 import {timeToRepair} from './incident.js'
 import {clamp,sections,stageAt,STAGE,LENGTH,finishName,timeStr} from './route.js'
 import {outlinedSpeed,dial,startAngle,sweep} from './instruments.js'
+import {baseModel} from './motor.js'
 import {compass} from './navigation.js'
 export {dial}
 const $=id=>document.getElementById(id)
@@ -70,6 +71,7 @@ export class HUD{
         <div class="assists"><span id="abs">ABS</span><span id="driveMode">Tour</span><span id="tcs">TCS</span></div>
       </div>
       <strong id="duoCount" hidden aria-live="polite"></strong>
+      <div id="victoryBanner" hidden aria-live="polite"><span id="victoryRank"></span><strong id="victoryTitle"></strong></div>
       <button class="signal" id="signal" aria-live="polite" data-do="recover" hidden disabled></button>
       `+touchLayout()
     this.chart=new Chart()
@@ -92,9 +94,26 @@ export class HUD{
     this.imperial=p.imperial
     this.compact=p.layout===1
     this.root.classList.toggle('compact',this.compact)
+    this.cameraIndex=p.camera
     this.root.querySelector('.instruments').hidden=p.camera===4
     this.dialVisible=p.camera!==4
     this.nextMap=0
+  }
+  showVictory(place=1){
+    const el=$('victoryBanner')
+    if(!el)return
+    const ord=place===1?'1ST PLACE':place===2?'2ND PLACE':place===3?'3RD PLACE':place+'TH PLACE'
+    text($('victoryRank'),ord)
+    text($('victoryTitle'),place===1?'WINNER!':'FINISHED!')
+    el.className=place===1?'winner':''
+    el.hidden=false
+    clearTimeout(this.victoryTimer)
+    this.victoryTimer=setTimeout(()=>{el.hidden=true},4200)
+  }
+  hideVictory(){
+    clearTimeout(this.victoryTimer)
+    const el=$('victoryBanner')
+    if(el)el.hidden=true
   }
   peer(value){
     const partner=$('partner')
@@ -115,14 +134,15 @@ export class HUD{
     const dest=Math.min(LENGTH,(section+1)*STAGE)
     const v=s.kmh*(this.imperial?.621371:1)
     const racing=s.competing&&s.race
-    if(this.current!==section||this.mode!==s.mode){
-      this.current=section;this.mode=s.mode
+    const mpRace=!!(s.pair&&!s.freeRoam&&s.finishDistance>0)
+    if(this.current!==section||this.mode!==s.mode||this.mpRace!==mpRace){
+      this.current=section;this.mode=s.mode;this.mpRace=mpRace
       text($('place'),sections[section].name)
       text($('next'),sections[section+1]?.name||finishName)
-      $('timer').hidden=!(s.racing||racing)
-      $('standing').hidden=!racing
-      text($('discipline'),racing?'Road race':'Time trial')
-      this.root.classList.toggle('inEvent',!!(racing||s.racing))
+      $('timer').hidden=!(s.racing||racing||mpRace)
+      $('standing').hidden=!(racing||mpRace)
+      text($('discipline'),mpRace?'Multiplayer race':racing?'Road race':'Time trial')
+      this.root.classList.toggle('inEvent',!!(racing||s.racing||mpRace))
       this.nextMap=0
     }
     this.root.classList.toggle('rolling',s.started)
@@ -131,7 +151,7 @@ export class HUD{
       // The Corsa and Falco show the route on their passenger-side
       // display. Keep the HUD map on the classic car and on narrow views
       // where the in-dash display is outside the camera's field of view.
-      const onDash=!this.dialVisible&&s.carId!==2&&this.wideCabin.matches
+      const onDash=!this.dialVisible&&baseModel(s.carId)!==2&&this.wideCabin.matches
       if(this.mapFrame.hidden!==onDash)this.mapFrame.hidden=onDash
       if(!this.compact&&!onDash)this.drawMap(s,dest)
       this.nextMap=now+48
@@ -139,7 +159,19 @@ export class HUD{
       $('progress').style.transform='scaleX('+clamp((s.d-section*STAGE)/STAGE,.01,1)+')'
       if(!$('fps').hidden)text($('fps'),fps>0?Math.round(fps)+' FPS':'— FPS')
     }
-    if(racing){
+    if(mpRace){
+      text($('chrono'),timeStr(s.runTime))
+      const peers=s.pair.peers||[]
+      const activePeers=peers.filter(p=>p&&p.active)
+      let rank=1
+      for(const p of activePeers)if(p.d>s.d)rank++
+      const total=activePeers.length+1
+      text($('rank'),String(rank))
+      text($('field'),'/ '+total)
+      $('rival').classList.toggle('ahead',rank===1)
+      text($('rival'),'Finish  '+lengthLabel(Math.max(0,s.finishDistance-s.d),this.imperial))
+      text($('penalty'),'')
+    }else if(racing){
       text($('chrono'),timeStr(s.timing))
       const first=racing.place===1,gap=first?racing.behind:racing.ahead
       text($('rank'),String(racing.place))

@@ -4,7 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
+    "dev": "vite --port 3000 --host",
+    "dev:local": "vite --port 3000 --host 127.0.0.1",
+    "server": "node server/multiplayer.js",
+    "start": "node server/multiplayer.js --serve-dist",
+    "start:prod": "node server/multiplayer.js --serve-dist --port 3000",
     "build": "vite build --base=./",
     "portable": "npm run build && node tools/portable.mjs",
     "preview": "vite preview --host 127.0.0.1",
@@ -15,7 +19,8 @@
   },
   "dependencies": {
     "qrcode-generator": "2.0.4",
-    "three": "0.180.0"
+    "three": "0.180.0",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "linkedom": "0.18.15",

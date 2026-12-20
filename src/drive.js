@@ -70,7 +70,8 @@ export class Drive {
     const d=mode==='race'?0:clamp(distance,0,LENGTH)
     this.hitHistory.clear()
     this.rails=new RailHistory()
-    Object.assign(this,{mode,d,l:1.38,time:0,idle:0,penalty:0,runTime:0,peak:0,
+    Object.assign(this,{mode,d,l:1.38,time:0,idle:0,stuckTime:0,penalty:0,runTime:0,peak:0,
+      finishDistance:LENGTH,freeRoam:false,
       started:false,finished:false,sector:stageAt(d),entry:d,passes:0,
       sectorTimes:[],sectorPeaks:[],legPeak:0,lastGate:0,autopilot:false,valid:d===0,prevHeading:heading(d)})
     if(this.weather!=null)climate(this,this.weather,d)
@@ -180,7 +181,7 @@ export class Drive {
     const severity=clamp((data.deltaV-1.65)/17.8,0,.65)
     this.bodyWear+=(1-this.bodyWear)*severity
     if(data.point[2]<-.48&&abs(data.point[0])>.48){
-      this.alignment=clamp(this.alignment+data.side*severity*.071,-.05,.05)
+      this.alignment=clamp(this.alignment+data.side*severity*.018,-.015,.015)
     }
     const penalize=!wasWrecked&&this.racing&&this.started&&data.deltaV>=1
     data.penalty=penalize?(data.critical?8:data.traffic?3:1):0
@@ -232,6 +233,15 @@ export class Drive {
     this.scrape*=exp(-dt*9.71)
     this.grinding=clamp(this.grinding+(this.scrape>.33?1.31:-2.42)*dt,0,1)
     if(this.wrecked)this.wreckTime+=dt
+    const tryingToMove=(control.throttle>.25||control.brake>.25)&&!control.hand
+    const wedged=this.started&&!this.wrecked&&!this.autopilot&&tryingToMove&&
+      abs(this.vel)<1.2&&abs(this.sideVel)<.8&&(abs(this.yaw)>1.05||abs(this.roll)>.85)
+    this.stuckTime=wedged?(this.stuckTime||0)+dt:0
+    if(this.stuckTime>2.4){
+      this.stuckTime=0
+      this.recover()
+      return
+    }
     const count=subdivisions(this,dt)
     const h=dt/count
     for(let i=0;i<count;i++){
@@ -255,6 +265,7 @@ export class Drive {
     this.peak=max(this.peak,this.kmh)
     this.legPeak=max(this.legPeak,this.kmh)
     this.prevHeading=heading(this.d)
+    const goal=this.freeRoam?Infinity:(this.finishDistance>0?min(LENGTH,this.finishDistance):LENGTH)
     if(!this.wrecked&&this.d>=min(LENGTH,(this.sector+1)*STAGE)){
       const split=this.timing-this.lastGate
       this.sectorTimes.push(split)
@@ -262,16 +273,17 @@ export class Drive {
       this.legPeak=0
       this.lastGate=this.timing
       this.sector++
-      if(this.d>=LENGTH){
-        this.finished=true
-        this.autopilot=false
-        this.vel=this.lat=this.sideVel=this.rot=0
-        this.throttle=0
-        this.brake=this.brakeLight=1
-        this.rpm=985
-        this.gear=1
-        this.event('finish')
-      }else this.event('split',split)
+      if(this.d<goal)this.event('split',split)
+    }
+    if(!this.wrecked&&this.d>=goal){
+      this.finished=true
+      this.autopilot=false
+      this.vel=this.lat=this.sideVel=this.rot=0
+      this.throttle=0
+      this.brake=this.brakeLight=1
+      this.rpm=985
+      this.gear=1
+      this.event('finish')
     }
   }
 }

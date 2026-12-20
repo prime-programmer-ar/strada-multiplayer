@@ -4,7 +4,7 @@ export const liveries=['Plain','Twin stripe','Targa','Tricolore']
 export const finishes=['Gloss','Satin','Pearl']
 export const rims=['Factory','Silver','Bronze','Graphite']
 export const designOptions=[liveries,finishes,rims]
-export const raceNumbers=['24','68','82']
+export const raceNumbers=['24','68','82','05','63','11','65','01','16','77']
 // Indexed by the starting slot, never by the live running order. The
 // two Falcos and the two Corsas each have different stripe layouts.
 const gridDesigns=[

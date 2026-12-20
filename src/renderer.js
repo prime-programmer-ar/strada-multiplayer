@@ -22,7 +22,9 @@ import {surfaceMaterials} from './surface.js'
 import {Landscape} from './landscape.js'
 import {corridor} from './road.js'
 import {RoadBands} from './road-bands.js'
-import {vehicleData,Motor,lineup} from './motor.js'
+import {vehicleData,Motor,lineup,baseModel} from './motor.js'
+import {loadCustomGlb,CustomMotor} from './custom-motor.js'
+import {FinishGate} from './finish-gate.js'
 import {ContactTrails} from './contact-trails.js'
 import {Leaves} from './leaves.js'
 import {Rainfall} from './weather.js'
@@ -76,11 +78,26 @@ function release(g){
   g.removeFromParent()
   g.traverse(o=>{if(o.userData.own)o.geometry.dispose()})
 }
+function createSafeWebGLContext(canvas){
+  const mobile=globalThis.matchMedia?.('(pointer:coarse)').matches
+  const attrs={antialias:false,alpha:false,stencil:false,depth:true,powerPreference:mobile?'default':'high-performance'}
+  const gl=canvas.getContext('webgl2',attrs)
+  if(gl&&typeof gl.getShaderPrecisionFormat==='function'){
+    const orig=gl.getShaderPrecisionFormat.bind(gl)
+    gl.getShaderPrecisionFormat=(shaderType,precisionType)=>{
+      const fmt=orig(shaderType,precisionType)
+      return fmt||{rangeMin:127,rangeMax:127,precision:23}
+    }
+  }
+  return gl
+}
 export class Renderer {
   constructor(canvas,report){
     this.canvas=canvas
     this.report=report
-    this.r=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',alpha:false,stencil:false})
+    const context=createSafeWebGLContext(canvas)
+    const mobile=globalThis.matchMedia?.('(pointer:coarse)').matches
+    this.r=new T.WebGLRenderer({canvas,context:context||undefined,antialias:false,powerPreference:mobile?'default':'high-performance',alpha:false,stencil:false})
     this.r.info.autoReset=false
     this.r.setClearColor(0x89949e)
     this.scene=new T.Scene()
@@ -203,6 +220,13 @@ export class Renderer {
     this.u.probe.value=this.cubeTarget.texture
     this.cubeCam.layers.enable(1)
     this.cubeCam.layers.enable(3)
+    // Lightweight PBR lighting for custom GLB cars (ignored by Strada's custom ShaderMaterials)
+    this.pbrSun=new T.DirectionalLight(0xfff5e4,2.8)
+    this.pbrSun.position.set(30,40,20)
+    this.pbrSky=new T.HemisphereLight(0xd6e8ff,0x3c4440,1.4)
+    this.scene.add(this.pbrSun,this.pbrSun.target,this.pbrSky)
+    this.finishGate=new FinishGate(this.scene)
+    this.customPartnerLoading=new Set()
     this.data[0]=data
     await this.changeCar(0)
     this.setupPost()
@@ -211,49 +235,54 @@ export class Renderer {
     notify()
   }
   model(id){
-    if(this.data[id])return Promise.resolve(this.data[id])
-    if(!this.models.has(id))this.models.set(id,vehicleData(id).then(model=>this.data[id]=model)
-      .finally(()=>this.models.delete(id)))
-    return this.models.get(id)
+    const m=baseModel(id)
+    if(this.data[m])return Promise.resolve(this.data[m])
+    if(!this.models.has(m))this.models.set(m,vehicleData(m).then(model=>this.data[m]=model)
+      .finally(()=>this.models.delete(m)))
+    return this.models.get(m)
   }
   async changeCar(id,tint=lineup[id].tint){
-    if(!this.data[id])await this.model(id)
-    prepareCoachView(this.data[id])
+    const spec=lineup[id]
+    const m=baseModel(id)
+    if(!this.data[m])await this.model(m)
+    prepareCoachView(this.data[m])
     this.crashes?.reset()
     this.cockpit?.repair?.()
     if(this.car){
-      this.crashes?.prepareBodies?.([this.data[id]])
+      this.crashes?.prepareBodies?.([this.data[m]])
       this.car.removeFromParent()
       this.reflector.removeFromParent()
     }
-    // Keep at most one pair per model. Disposing the last owner of the
-    // full paint program used to make the driver relink the whole glass
-    // and wheel shader during the first frame of every garage change.
-    // CrashFX still owns and detaches the per-run deformed shell.
-    let pair=this.garage.get(id)
+    const cacheKey=spec?.glb?'custom:'+id:m
+    let pair=this.garage.get(cacheKey)
     if(!pair){
-      const car=new Motor(this.data[id],this.u,common,tint,this.data[0])
-      car.traverse(o=>o.layers.set(2))
-      car.renderOrder=-40
-      // Match the exact shell projection, but run no paint, light or
-      // cabin shader behind the outer skin. The bias accommodates independent
-      // depth rounding in the colour program. Dented cars bypass this pass.
-      const z=new T.Mesh(car.shell.geometry,new T.ShaderMaterial({
-        side:T.DoubleSide,colorWrite:false,uniforms:car.params,
-        polygonOffset:true,polygonOffsetFactor:.23,polygonOffsetUnits:8,
-        vertexShader:car.material.vertexShader,
-        fragmentShader:'void main(){gl_FragColor=vec4(0.);}'
-      }))
-      z.layers.set(9);z.visible=false;z.renderOrder=-35
-      z.name='Shell depth'
-      car.shell.add(z)
-      car.cover=z
+      let car
+      if(spec?.glb){
+        const root=await loadCustomGlb(spec.glb)
+        car=new CustomMotor(root,{...spec,id},this.data[m],this.u,tint)
+        car.traverse(o=>o.layers.set(2))
+        car.renderOrder=-40
+      }else{
+        car=new Motor(this.data[m],this.u,common,tint,this.data[0])
+        car.traverse(o=>o.layers.set(2))
+        car.renderOrder=-40
+        const z=new T.Mesh(car.shell.geometry,new T.ShaderMaterial({
+          side:T.DoubleSide,colorWrite:false,uniforms:car.params,
+          polygonOffset:true,polygonOffsetFactor:.23,polygonOffsetUnits:8,
+          vertexShader:car.material.vertexShader,
+          fragmentShader:'void main(){gl_FragColor=vec4(0.);}'
+        }))
+        z.layers.set(9);z.visible=false;z.renderOrder=-35
+        z.name='Shell depth'
+        car.shell.add(z)
+        car.cover=z
+      }
       // The puddle pass only needs a lighter silhouette.
-      const reflector=new Motor(this.trafficData[id],this.u,common,tint)
+      const reflector=new Motor(this.trafficData[m],this.u,common,tint)
       reflector.traverse(o=>o.layers.set(8))
       reflector.renderOrder=-38
       pair={car,reflector}
-      this.garage.set(id,pair)
+      this.garage.set(cacheKey,pair)
     }
     this.car=pair.car
     this.reflector=pair.reflector
@@ -375,21 +404,33 @@ export class Renderer {
   // local car. Both can select the same model: their paint, wheel frames,
   // glass and damage must still be independent. Reuse prepared geometry.
   partner(t){
-    const id=t.id
-    if(!this.data[id]){
+    const spec=lineup[t.id]
+    const m=baseModel(t.id)
+    if(!this.data[m]){
       if(!t.requested){
         t.requested=true
-        this.model(id).catch(()=>{}) // retain the small model on a failed transfer
+        this.model(m).catch(()=>{}) // retain the small model on a failed transfer
       }
       return null
     }
-    if(!this.partners.has(id)){
+    const key=t.peerId?t.peerId+':'+t.id:t.id
+    if(!this.partners.has(key)){
+      if(spec?.glb){
+        if(!this.customPartnerLoading.has(key)){
+          this.customPartnerLoading.add(key)
+          loadCustomGlb(spec.glb).then(root=>{
+            const car=new CustomMotor(root,{...spec,id:t.id},this.data[m],this.u,t.tint,.78)
+            this.partners.set(key,car)
+          }).catch(()=>{}).finally(()=>this.customPartnerLoading.delete(key))
+        }
+        return null
+      }
       const own={...this.u,playerPos:{value:new V()},playerDir:{value:new V(0,0,-1)},odometer:{value:t.d}}
-      const car=new Motor(this.data[id],own,common,t.tint,this.data[0])
+      const car=new Motor(this.data[m],own,common,t.tint,this.data[0])
       car.params.surfaceTag.value=.78
-      this.partners.set(id,car)
+      this.partners.set(key,car)
     }
-    return this.partners.get(id)
+    return this.partners.get(key)
   }
   updateTraffic(s,orbit,shutter=false){
     const cars=this.trafficPool,lights=this.u.cars.value,axes=this.u.axes.value
@@ -457,6 +498,7 @@ export class Renderer {
     const speed=smooth(2,70,Math.abs(vel))
     const relAspect=clamp(1.57/aspect,1,2.4)
     if(cam.view?.enabled)cam.clearViewOffset()
+    this.car.setInsideView?.(false)
     if(orbit&&!seated){
       orbitCamera(cam,s,this.car.position,orbit)
     }else if(glance&&!driving){
@@ -575,11 +617,18 @@ export class Renderer {
     this.stream(d)
     this.barriers.apply(s.rails,this.chunks,this.index)
     this.rig.update(d,time)
+    if(this.pbrSun){
+      this.pbrSun.position.copy(this.car.position).addScaledVector(this.u.sun.value,40)
+      this.pbrSun.target.position.copy(this.car.position)
+      this.pbrSun.target.updateMatrixWorld()
+      this.pbrSun.intensity=1.2+1.8*(1-this.u.under.value*.7)
+    }
     this.u.timedRun.value=Number(!!(s.racing||s.competing))
     this.forte.update(d,time)
     this.cascade.update(d,this.nature.density)
     this.observatory.update(d,time)
     this.timing.update(s)
+    this.finishGate?.update(s,1/60)
     this.porto.update(d,time)
     this.wings.update(d,time)
     this.villages.update(d)
@@ -595,8 +644,8 @@ export class Renderer {
     this.precipitation.update(s,this.camera,this.mainTarget.height)
     this.leaves.update(s,this.camera.position)
     this.trails.update(s,this.car,this.trafficPool)
-    this.crashes.update(s,this.car,this.trafficLookup)
-    this.lampGlass.update(this.car,s,!this.cockpit.root.visible&&!this.crashes.player?.damaged)
+    if(!this.car.isCustom)this.crashes.update(s,this.car,this.trafficLookup)
+    this.lampGlass.update(this.car,s,!this.car.isCustom&&!this.cockpit.root.visible&&!this.crashes.player?.damaged)
     collectLamps(this.u.lampOutput.value,this.car,this.localCars,this.reflector)
     this.scene.updateMatrixWorld()
     const around=!!orbit||this.look.enabled||this.incident
@@ -649,7 +698,7 @@ export class Renderer {
     this.force=false
     this.visible(d,around?this.view.back:74,this.view.ahead)
     this.r.setRenderTarget(this.mainTarget)
-    const restore=beginCoachView(this.car,this.camera,!around&&this.camIndex<2&&!still,this.crashes.player)
+    const restore=!this.car.isCustom?beginCoachView(this.car,this.camera,!around&&this.camIndex<2&&!still,this.crashes.player):null
     const cover=this.car.cover
     if(cover){
       cover.geometry=this.car.shell.geometry
