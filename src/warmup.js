@@ -37,7 +37,7 @@ export async function warmDevice(g,progress,interior=false){
     g.trails?.mesh,g.leaves?.mesh,g.precipitation?.mesh]
   if(g.crashes){
     g.crashes.prepareBodies?.([g.car.data,...(g.trafficData??[])])
-    g.impactPrograms??=impactPrograms([g.car,g.reflector],g.crashes)
+    g.impactPrograms??=impactPrograms([g.car,g.reflector].filter(c=>c?.material?.fragmentShader),g.crashes)
     main.splice(2,0,...g.impactPrograms,g.crashes.root)
   }
   // Link the complete driver view early. A late cabin batch otherwise

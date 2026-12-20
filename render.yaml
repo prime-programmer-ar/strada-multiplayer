@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: strada-multiplayer
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: MAX_PLAYERS
+        value: "4"
+      - key: LAN_ENABLED
+        value: "1"
+

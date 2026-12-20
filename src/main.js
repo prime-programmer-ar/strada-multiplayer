@@ -17,7 +17,7 @@ import {clamp,tunnelShade,sections} from './route.js'
 import {Input} from './input.js'
 import {HUD} from './hud.js'
 import {Menu} from './menu.js'
-import {Duo} from './duo.js'
+import {Multiplayer} from './multiplayer.js'
 import {AudioDirector,tracks} from './audio.js'
 
 const params=new URLSearchParams(location.search)
@@ -51,9 +51,18 @@ function settings(){
 function fatal(e){
   console.error(e)
   loader.hidden=false;loader.className='error'
-  document.getElementById('loadMessage').textContent=/webgl|context/i.test(e?.message)?
-    'WebGL 2 is unavailable. Enable graphics acceleration in your browser and refresh this page.':
+  const msg=document.getElementById('loadMessage')
+  msg.textContent=/webgl|context|precision/i.test(e?.message)?
+    'WebGL graphics could not start (close extra browser tabs on mobile and tap Retry).':
     'The game could not load. '+(e?.message||'Please check the game files and refresh.')
+  if(!document.getElementById('loadRetry')){
+    const btn=document.createElement('button')
+    btn.id='loadRetry'
+    btn.textContent='Retry'
+    btn.style.cssText='margin-top:14px;padding:10px 22px;background:#ffbe38;color:#131512;border:0;border-radius:4px;font:600 15px inherit;cursor:pointer;'
+    btn.onclick=()=>location.reload()
+    msg.parentElement?.appendChild(btn)
+  }
 }
 export class Strada {
   constructor(){
@@ -71,7 +80,7 @@ export class Strada {
     }
     this.input=new Input(this)
     this.menu=new Menu(this)
-    this.duo=new Duo(this,staging)
+    this.duo=new Multiplayer(this,staging)
     this.hideHud=false
     this.record=false
     this.fps=0
@@ -179,6 +188,9 @@ export class Strada {
     this.trial.start(this.state)
     this.sectors.result=null
     this.record=false
+    this.game.car?.repair?.()
+    this.game.finishGate?.resetCelebration()
+    this.hud.hideVictory()
     this.game.crashes.reset()
     this.hud.peer('')
     this.hud.expire(Infinity)
@@ -244,7 +256,7 @@ export class Strada {
     s.manual=p.gearbox===1
     if(!s.manual)s.request=0
     if(!s.competing)s.difficulty=p.difficulty
-    s.trafficEnabled=p.traffic&&!s.racing&&!s.competing&&!s.pair
+    s.trafficEnabled=s.pair?!!this.duo.setup?.traffic:(p.traffic&&!s.racing&&!s.competing)
     s.updateTraffic(0)
     this.trial.show(s,p.rival)
     this.audio.apply()
@@ -315,6 +327,12 @@ export class Strada {
     }
     if(name==='recover')s.recover()
     if(name==='upshift'||name==='downshift')s.paddle(name==='upshift'?1:-1)
+    if(name==='toggleGearbox'){
+      p.gearbox=p.gearbox?0:1
+      this.applyPrefs()
+      this.audio.cue('tap')
+      this.hud.toast(p.gearbox?'Transmission: Manual (Num 8/2)':'Transmission: Automatic',2)
+    }
     if(name==='pilot'){
       if(s.competing)this.hud.toast('Cruise is off during races')
       else if(s.racing)this.hud.toast('Cruise is off during time trials')
@@ -342,12 +360,14 @@ export class Strada {
       hud.expire(Infinity)
       if(data.critical)s.incident=captureImpact(s,data,!s.pair&&this.prefs.cinematic&&!this.reducedMotion.matches)
       this.input.feedback.impact(data)
-      g.crashes.impact(data)
+      if(g.car.isCustom)g.car.applyImpact?.(data)
+      else g.crashes.impact(data)
       g.cockpit.impact?.(data)
       if(data.penalty>0)hud.toast('Impact   +'+data.penalty+' s',1.45)
     }
     if(type==='recover'){
       this.input.feedback.stop()
+      g.car.repair?.()
       g.crashes.reset(s)
       g.trails.reset()
       g.leaves.reset()
@@ -359,7 +379,17 @@ export class Strada {
     if(type==='pilot')this.audio.cue(data?'confirm':'back')
     if(type==='split')hud.toast(this.sectors.notice(s,this.trial,this.prefs.rival),3)
     if(type==='finish'){
-      if(s.pair){this.menu.show('duoFinish');return}
+      this.game.finishGate?.triggerCelebration(this.game.car.position)
+      if(s.pair){
+        const peers=(s.pair.peers||[]).filter(p=>p&&p.active)
+        let place=1
+        for(const p of peers)if(p.d>s.d||p.finished)place++
+        this.duo.reportFinish?.(s.runTime)
+        this.hud.showVictory(place)
+        setTimeout(()=>{if(this.state.pair&&this.state.finished)this.menu.show('duoFinish')},2200)
+        return
+      }
+      if(s.competing&&s.race)this.hud.showVictory(s.race.place)
       if(s.racing&&s.valid&&(!this.prefs.best||s.timing<this.prefs.best)){
         this.record=true;this.prefs.best=s.timing;this.save()
       }

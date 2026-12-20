@@ -1,4 +1,5 @@
 import {clamp} from './route.js'
+import {baseModel} from './motor.js'
 
 // Coordinates in the sprung cabin's frame. Measures are metres. The three
 // steering columns and instrument cowls don't share a height or inclination.
@@ -24,7 +25,7 @@ export function photoView(index,model,from){
   const seat=index-interiorFirst
   const [x,y,z,pitch,azimuth,fov]=seat===0?[-.336,1.105,.219,.146,.094,57.4]:
     seat===1?[.292,1.099,.267,.394,-.602,61]:
-    seat===3?[-.274,1.012,.284,.584,.469,43.5]:wheel[model]||wheel[0]
+    seat===3?[-.274,1.012,.284,.584,.469,43.5]:wheel[baseModel(model)]||wheel[0]
   if(seat===3&&optics.focus===0)optics.focus=3
   return {...optics,seat:seat+1,x,y,z,pitch,azimuth,fov}
 }

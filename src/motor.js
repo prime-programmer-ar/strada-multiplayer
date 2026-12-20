@@ -12,10 +12,18 @@ import {selectRims} from './rim.js'
 import {attachCabin,glazing} from './glazing.js'
 
 export const lineup = [
-  {name:'Corsa 6S', year:'2025', type:'Twin-turbo flat six', power:518, weight:1510, speed:305, grip:1.08, edge:.994, tint:0},
-  {name:'Falco R', year:'2026', type:'Naturally aspirated V10', power:702, weight:1430, speed:335, grip:1.16, edge:1.04, tint:1},
-  {name:'Strale 82', year:'1982', type:'Turbocharged V6', power:362, weight:1150, speed:278, grip:.98, edge:.955, tint:3},
+  {name:'Corsa 6S', make:'Verona', year:'2025', type:'Twin-turbo flat six', power:518, weight:1510, speed:305, grip:1.08, edge:.994, tint:0, mesh:0},
+  {name:'Falco R', make:'Verona', year:'2026', type:'Naturally aspirated V10', power:702, weight:1430, speed:335, grip:1.16, edge:1.04, tint:1, mesh:1},
+  {name:'Strale 82', make:'Verona', year:'1982', type:'Turbocharged V6', power:362, weight:1150, speed:278, grip:.98, edge:.955, tint:3, mesh:2},
+  {name:'BMW M5 Competition', make:'BMW', year:'2018', type:'Twin-turbo 4.4L V8 AWD · 8-spd', power:617, weight:1865, speed:305, grip:1.16, edge:.994, tint:5, mesh:0, glb:'./models/custom/bmw-m5.glb', targetLength:4.85, paintPattern:/carpaint_max/i, yawOffset:Math.PI},
+  {name:'Mercedes-AMG GT R', make:'Mercedes-AMG', year:'2019', type:'Biturbo 4.0L V8 · 7-spd DCT', power:585, weight:1630, speed:318, grip:1.20, edge:.994, tint:3, mesh:0, glb:'./models/custom/amg-gtr.glb', targetLength:4.55, paintPattern:/_ext\.etc/i, yawOffset:Math.PI},
+  {name:'Porsche 911 Carrera 4S', make:'Porsche', year:'2022', type:'Twin-turbo 3.0L flat six · 8-spd PDK', power:443, weight:1565, speed:306, grip:1.22, edge:.994, tint:6, mesh:0, glb:'./models/custom/porsche-911.glb', targetLength:4.52, paintPattern:/^paint$/i, yawOffset:Math.PI},
+  {name:'Classic Vintage Racer', make:'Classic', year:'1965', type:'Classic inline-six · 4-spd Manual', power:340, weight:1120, speed:255, grip:1.08, edge:.955, tint:6, mesh:2, glb:'./models/custom/classic-racer.glb', targetLength:4.15, paintPattern:/^blue$/i, yawOffset:0},
+  {name:'Ferrari LaFerrari', make:'Ferrari', year:'2014', type:'Hybrid 6.3L V12 · 7-spd F1 DCT', power:950, weight:1495, speed:352, grip:1.32, edge:1.04, tint:1, mesh:1, glb:'./models/custom/laferrari.glb', targetLength:4.70, paintPattern:/carpaint_red/i, yawOffset:Math.PI},
+  {name:'Bugatti Chiron', make:'Bugatti', year:'2022', type:'Quad-Turbo 8.0L W16 · 7-spd DSG', power:1500, weight:1995, speed:420, grip:1.36, edge:1.04, tint:6, mesh:1, glb:'./models/custom/bugatti-chiron.glb', targetLength:4.54, paintPattern:/^bluebody$/i, yawOffset:Math.PI},
+  {name:'Lamborghini Aventador SVJ', make:'Lamborghini', year:'2021', type:'Naturally Aspirated 6.5L V12 · 7-spd ISR', power:770, weight:1525, speed:350, grip:1.30, edge:1.04, tint:2, mesh:1, glb:'./models/custom/aventador.glb', targetLength:4.78, paintPattern:/^mt_body$/i, yawOffset:Math.PI},
 ]
+export const baseModel = id => lineup[id]?.mesh ?? (id % 3)
 export const colours=[
   ['Titanium','#626a76'],['Vermilion','#ab1e0a'],['Giallo','#f2a218'],['Alpine','#0e5148'],
   ['Porcelain','#d6d3cc'],['Midnight','#15191f'],['Riviera','#184e8a'],['Barolo','#6f1223'],

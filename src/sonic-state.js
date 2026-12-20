@@ -1,5 +1,6 @@
 import {binary} from './asset.js'
 import {setup} from './chassis.js'
+import {baseModel} from './motor.js'
 import {advanceWiper} from './cockpit-weather.js'
 import {Roadside} from './sonic-sites.js'
 import {altitude,bank,blend,bridges,clamp,forests,mix,noise,smooth,terrainHeight,towns,tunnelShade} from './route.js'
@@ -185,7 +186,7 @@ export class SonicState{
     }
     const film=min(1.07,speed*1.7)
     p[20]=spray*film
-    p[29]=s.carId
+    p[29]=baseModel(s.carId)
     p[30]=bias*film
     p[31]=planted?w[1].load+w[3].load-w[0].load-w[2].load:clamp(-s.ay*.054,-.67,.67)
     p[32]=clamp(abs(s.heaveRate)*2.1+abs(s.rollRate)*.24+abs(s.pitchRate)*.33+abs(1-s.normalG)*.67,0,1)

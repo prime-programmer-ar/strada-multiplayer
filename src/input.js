@@ -4,7 +4,9 @@ import {Feedback} from './feedback.js'
 
 const commands={
   Escape:'pause',KeyP:'photo',KeyH:'hud',KeyC:'camera',KeyV:'pilot',
-  KeyM:'sound',KeyN:'next',KeyF:'full',KeyR:'recover',KeyX:'upshift',KeyZ:'downshift'
+  KeyM:'sound',KeyN:'next',KeyF:'full',KeyR:'recover',
+  KeyX:'upshift',KeyZ:'downshift',
+  Numpad8:'upshift',Numpad2:'downshift',Numpad5:'toggleGearbox'
 }
 const directions={
   ArrowLeft:'left',ArrowRight:'right',ArrowUp:'throttle',ArrowDown:'brake',
